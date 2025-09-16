@@ -1,0 +1,18 @@
+{
+  "document_id": "test_unified_system",
+  "content": {
+    "raw_text": "问：统一知识库系统是什么？\n答：统一知识库系统是一个简化的架构，文件上传组件直接将处理后的文件保存到主知识库目录，机器人从同一个目录读取所有知识库文件，无需额外的同步步骤。\n\n问：这个系统有什么优势？\n答：1. 简化架构，减少复杂性\n2. 实时更新，上传后立即可用\n3. 统一管理，避免数据不一致\n4. 拟人化回复，提供更自然的用户体验"
+  },
+  "metadata": {
+    "created_at": "2024-01-20T10:00:00Z",
+    "source_type": "test",
+    "file_name": "test_unified_system.json"
+  },
+  "classification": {
+    "tags": [
+      "系统架构",
+      "知识库",
+      "测试"
+    ]
+  }
+}

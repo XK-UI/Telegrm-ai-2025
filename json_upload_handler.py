@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+JSON知识库上传处理器
+为现有Flask应用添加JSON格式文件上传功能
+保持现有Web界面不变，添加新的处理逻辑
+"""
+
+import os
+import sys
+import logging
+import uuid
+import json
+from flask import Flask, render_template, request, redirect, url_for, flash, jsonify, send_file
+from werkzeug.utils import secure_filename
+from datetime import datetime
+from typing import Dict, List, Any
+
+# 导入JSON处理器
+from json_kb_processor import JSONKnowledgeBaseProcessor
+
+class JSONUploadHandler:
+    """JSON格式文件上传处理器"""
+    
+    def __init__(self, app: Flask = None, upload_folder: str = "uploads", 
+                 json_output_folder: str = "json_knowledge_base"):
+        """
+        初始化上传处理器
+        
+        Args:
+            app: Flask应用实例
+            upload_folder: 临时文件上传目录
+            json_output_folder: JSON文件输出目录
+        """
+        self.app = app
+        self.upload_folder = upload_folder
+        self.json_output_folder = json_output_folder
+        self.processor = JSONKnowledgeBaseProcessor(json_output_folder)
+        
+        # 确保目录存在
+        self.ensure_directories()
+        
+        # 配置日志
+        self.setup_logging()
+        
+        if app:
+            self.init_app(app)
+    
+    def ensure_directories(self):
+        """确保必要的目录存在"""
+        for directory in [self.upload_folder, self.json_output_folder]:
+            if not os.path.exists(directory):
+                os.makedirs(directory)
+                print(f"创建目录: {directory}")
+    
+    def setup_logging(self):
+        """设置日志"""
+        logging.basicConfig(
+            level=logging.INFO,
+            format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        )
+        self.logger = logging.getLogger(__name__)
+    
+    def init_app(self, app: Flask):
+        """初始化Flask应用"""
+        self.app = app
+        self.register_routes()
+    
+    def register_routes(self):
+        """注册Flask路由"""
+        
+        @self.app.route('/upload_kb_json', methods=['POST'])
+        def upload_kb_json():
+            """处理JSON格式知识库文件上传"""
+            return self.handle_json_upload()
+        
+        @self.app.route('/kb_management_json')
+        def kb_management_json():
+            """JSON知识库管理页面"""
+            return self.render_json_management_page()
+        
+        @self.app.route('/api/json_kb/list')
+        def api_json_kb_list():
+            """获取JSON知识库文件列表API"""
+            return self.get_json_kb_list()
+        
+        @self.app.route('/api/json_kb/download/<document_id>')
+        def api_json_kb_download(document_id):
+            """下载JSON知识库文件API"""
+            return self.download_json_document(document_id)
+        
+        @self.app.route('/api/json_kb/delete/<document_id>', methods=['DELETE'])
+        def api_json_kb_delete(document_id):
+            """删除JSON知识库文件API"""
+            return self.delete_json_document(document_id)
+    
+    def handle_json_upload(self):
+        """处理JSON格式文件上传"""
+        try:
+            # 获取上传的文件列表
+            files = request.files.getlist('files')
+            
+            if not files or all(f.filename == '' for f in files):
+                flash('请选择至少一个文件', 'error')
+                return redirect(url_for('kb_management'))
+            
+            # 获取分类和标签（如果有）
+            category = request.form.get('category', 'general')
+            tags_str = request.form.get('tags', '')
+            tags = [tag.strip() for tag in tags_str.split(',') if tag.strip()] if tags_str else []
+            
+            uploaded_files = []
+            failed_files = []
+            
+            # 处理每个上传的文件
+            for file in files:
+                if file and file.filename != '':
+                    result = self.process_single_file(file, category, tags)
+                    
+                    if result['success']:
+                        uploaded_files.append(result)
+                    else:
+                        failed_files.append(result)
+            
+            # 显示结果反馈
+            if uploaded_files:
+                success_msg = f'成功处理 {len(uploaded_files)} 个文件为JSON格式: ' + \
+                            ', '.join([f['filename'] for f in uploaded_files])
+                flash(success_msg, 'success')
+                self.logger.info(f"成功上传 {len(uploaded_files)} 个文件")
+            
+            if failed_files:
+                error_msg = '以下文件处理失败: ' + \
+                          '; '.join([f"{f['filename']} ({f['error']})" for f in failed_files])
+                flash(error_msg, 'error')
+                self.logger.error(f"处理失败 {len(failed_files)} 个文件")
+            
+            return redirect(url_for('kb_management'))
+            
+        except Exception as e:
+            error_msg = f'上传过程中出现错误: {str(e)}'
+            flash(error_msg, 'error')
+            self.logger.error(f"上传处理错误: {str(e)}", exc_info=True)
+            return redirect(url_for('kb_management'))
+    
+    def process_single_file(self, file, category: str, tags: List[str]) -> Dict[str, Any]:
+        """处理单个上传文件"""
+        try:
+            filename = secure_filename(file.filename)
+            file_extension = os.path.splitext(filename)[1].lower()
+            
+            # 验证文件类型
+            if file_extension not in ['.txt', '.docx', '.pdf']:
+                return {
+                    'success': False,
+                    'filename': filename,
+                    'error': '不支持的文件类型'
+                }
+            
+            # 生成临时文件路径
+            temp_filename = f"{uuid.uuid4()}_{filename}"
+            temp_file_path = os.path.join(self.upload_folder, temp_filename)
+            
+            # 保存临时文件
+            file.save(temp_file_path)
+            
+            try:
+                # 使用JSON处理器处理文件
+                result = self.processor.process_uploaded_file(
+                    temp_file_path, filename, category, tags, save_to_file=True
+                )
+                
+                if result['success']:
+                    return {
+                        'success': True,
+                        'filename': filename,
+                        'document_id': result['document']['document_id'],
+                        'json_path': result['document'].get('saved_path'),
+                        'file_size': result['document']['metadata']['file_size_readable'],
+                        'content_type': result['document']['classification']['content_type']
+                    }
+                else:
+                    return {
+                        'success': False,
+                        'filename': filename,
+                        'error': result['error']
+                    }
+            
+            finally:
+                # 清理临时文件
+                if os.path.exists(temp_file_path):
+                    os.remove(temp_file_path)
+        
+        except Exception as e:
+            return {
+                'success': False,
+                'filename': file.filename,
+                'error': str(e)
+            }
+    
+    def render_json_management_page(self):
+        """渲染JSON知识库管理页面"""
+        try:
+            # 获取JSON文件列表
+            json_files = self.get_json_files_info()
+            
+            return render_template('json_kb_management.html', 
+                                 json_files=json_files,
+                                 total_files=len(json_files))
+        
+        except Exception as e:
+            self.logger.error(f"渲染管理页面错误: {str(e)}")
+            flash(f'加载页面时出错: {str(e)}', 'error')
+            return redirect(url_for('index'))
+    
+    def get_json_files_info(self) -> List[Dict[str, Any]]:
+        """获取JSON文件信息列表"""
+        json_files = []
+        
+        if not os.path.exists(self.json_output_folder):
+            return json_files
+        
+        for filename in os.listdir(self.json_output_folder):
+            if filename.endswith('.json'):
+                file_path = os.path.join(self.json_output_folder, filename)
+                
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        document = json.load(f)
+                    
+                    # 获取文档摘要
+                    summary = self.processor.get_document_summary(document)
+                    summary['json_filename'] = filename
+                    summary['json_file_path'] = file_path
+                    
+                    json_files.append(summary)
+                
+                except Exception as e:
+                    self.logger.error(f"读取JSON文件 {filename} 错误: {str(e)}")
+        
+        # 按上传时间排序
+        json_files.sort(key=lambda x: x.get('upload_date', ''), reverse=True)
+        
+        return json_files
+    
+    def get_json_kb_list(self):
+        """获取JSON知识库文件列表API"""
+        try:
+            json_files = self.get_json_files_info()
+            
+            return jsonify({
+                'success': True,
+                'total': len(json_files),
+                'files': json_files
+            })
+        
+        except Exception as e:
+            return jsonify({
+                'success': False,
+                'error': str(e)
+            }), 500
+    
+    def download_json_document(self, document_id: str):
+        """下载JSON文档"""
+        try:
+            # 查找对应的JSON文件
+            json_file_path = None
+            
+            for filename in os.listdir(self.json_output_folder):
+                if filename.endswith('.json'):
+                    file_path = os.path.join(self.json_output_folder, filename)
+                    
+                    try:
+                        with open(file_path, 'r', encoding='utf-8') as f:
+                            document = json.load(f)
+                        
+                        if document.get('document_id') == document_id:
+                            json_file_path = file_path
+                            break
+                    
+                    except Exception:
+                        continue
+            
+            if json_file_path and os.path.exists(json_file_path):
+                return send_file(json_file_path, as_attachment=True)
+            else:
+                return jsonify({'error': '文件不存在'}), 404
+        
+        except Exception as e:
+            return jsonify({'error': str(e)}), 500
+    
+    def delete_json_document(self, document_id: str):
+        """删除JSON文档"""
+        try:
+            # 查找并删除对应的JSON文件
+            deleted = False
+            
+            for filename in os.listdir(self.json_output_folder):
+                if filename.endswith('.json'):
+                    file_path = os.path.join(self.json_output_folder, filename)
+                    
+                    try:
+                        with open(file_path, 'r', encoding='utf-8') as f:
+                            document = json.load(f)
+                        
+                        if document.get('document_id') == document_id:
+                            os.remove(file_path)
+                            deleted = True
+                            self.logger.info(f"删除JSON文档: {document_id}")
+                            break
+                    
+                    except Exception:
+                        continue
+            
+            if deleted:
+                return jsonify({'success': True, 'message': '文档已删除'})
+            else:
+                return jsonify({'success': False, 'error': '文档不存在'}), 404
+        
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 500
+    
+    def get_statistics(self) -> Dict[str, Any]:
+        """获取统计信息"""
+        try:
+            json_files = self.get_json_files_info()
+            
+            # 统计信息
+            stats = {
+                'total_documents': len(json_files),
+                'categories': {},
+                'content_types': {},
+                'languages': {},
+                'total_size': 0,
+                'latest_upload': None
+            }
+            
+            for file_info in json_files:
+                # 分类统计
+                category = file_info.get('category', 'unknown')
+                stats['categories'][category] = stats['categories'].get(category, 0) + 1
+                
+                # 内容类型统计
+                content_type = file_info.get('content_type', 'unknown')
+                stats['content_types'][content_type] = stats['content_types'].get(content_type, 0) + 1
+                
+                # 语言统计
+                language = file_info.get('language', 'unknown')
+                stats['languages'][language] = stats['languages'].get(language, 0) + 1
+                
+                # 最新上传时间
+                upload_date = file_info.get('upload_date')
+                if upload_date and (not stats['latest_upload'] or upload_date > stats['latest_upload']):
+                    stats['latest_upload'] = upload_date
+            
+            return stats
+        
+        except Exception as e:
+            self.logger.error(f"获取统计信息错误: {str(e)}")
+            return {}
+
+
+def create_json_upload_app():
+    """创建带有JSON上传功能的Flask应用"""
+    app = Flask(__name__)
+    app.secret_key = 'your-secret-key-here'  # 在生产环境中使用安全的密钥
+    
+    # 初始化JSON上传处理器
+    json_handler = JSONUploadHandler(app)
+    
+    @app.route('/')
+    def index():
+        return '''
+        <h1>JSON知识库上传系统</h1>
+        <p><a href="/kb_management_json">JSON知识库管理</a></p>
+        <p><a href="/api/json_kb/list">API: 文件列表</a></p>
+        '''
+    
+    return app
+
+
+if __name__ == '__main__':
+    # 测试应用
+    app = create_json_upload_app()
+    print("JSON知识库上传系统已启动")
+    print("访问 http://localhost:5000 查看系统")
+    app.run(debug=True, port=5000)

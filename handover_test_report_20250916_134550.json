@@ -1,0 +1,178 @@
+{
+  "summary": {
+    "total_tests": 28,
+    "passed_tests": 27,
+    "failed_tests": 1,
+    "pass_rate": 96.42857142857143
+  },
+  "test_results": [
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '转人工'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '我要转人工'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '人工客服'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '找客服'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '转接人工客服'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: 'manual service'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '普通问题咨询'",
+      "result": "PASS",
+      "details": "期望: False, 实际: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工检测: '产品介绍'",
+      "result": "PASS",
+      "details": "期望: False, 实际: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '我要投诉你们的服务'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '要求退款'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '这是什么垃圾产品'",
+      "result": "FAIL",
+      "details": "期望: True, 实际: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '我要找你们领导'",
+      "result": "PASS",
+      "details": "期望: True, 实际: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '产品使用方法'",
+      "result": "PASS",
+      "details": "期望: False, 实际: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "敏感话题检测: '价格咨询'",
+      "result": "PASS",
+      "details": "期望: False, 实际: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "第1次无匹配",
+      "result": "PASS",
+      "details": "期望触发: False, 实际触发: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "第2次无匹配",
+      "result": "PASS",
+      "details": "期望触发: False, 实际触发: False"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "第3次无匹配",
+      "result": "PASS",
+      "details": "期望触发: True, 实际触发: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "生成转接工单",
+      "result": "PASS",
+      "details": "工单ID: TICKET_1758001550_test_chat_consecutive"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "初始状态检查",
+      "result": "PASS",
+      "details": "状态: active"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "AI活跃状态检查",
+      "result": "PASS",
+      "details": "AI活跃: True"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "转人工状态检查",
+      "result": "PASS",
+      "details": "状态: pending_handover"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "人工服务状态检查",
+      "result": "PASS",
+      "details": "状态: human_service"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "恢复AI服务状态检查",
+      "result": "PASS",
+      "details": "状态: active"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "超时检测",
+      "result": "PASS",
+      "details": "超时对话: ['test_chat_timeout']"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "超时状态设置",
+      "result": "PASS",
+      "details": "状态: timeout"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "消息历史记录",
+      "result": "PASS",
+      "details": "消息数量: 3"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "工单包含消息历史",
+      "result": "PASS",
+      "details": "工单消息数: 3"
+    },
+    {
+      "timestamp": "2025-09-16 13:45:50",
+      "test_name": "统计信息获取",
+      "result": "PASS",
+      "details": "统计信息: {'total_conversations': 4, 'active': 1, 'pending_handover': 2, 'human_service': 0, 'timeout': 1, 'completed': 0}"
+    }
+  ]
+}

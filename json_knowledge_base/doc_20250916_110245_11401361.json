@@ -1,0 +1,51 @@
+{
+  "document_id": "doc_20250916_110245_11401361",
+  "metadata": {
+    "original_filename": "测试文档.txt",
+    "file_extension": ".txt",
+    "file_size_bytes": 366,
+    "file_size_readable": "366 B",
+    "upload_timestamp": "2025-09-16T11:02:45.927531",
+    "upload_date": "2025-09-16",
+    "upload_time": "11:02:45",
+    "file_modified_time": "2025-09-16T11:02:45.927531",
+    "processing_version": "1.0",
+    "processor": "JSONKnowledgeBaseProcessor"
+  },
+  "content": {
+    "raw_text": "这是一个测试文档。\n    \n问：如何使用JSON知识库？\n答：直接上传文件，系统会自动转换为JSON格式，保留完整的原始信息。\n\n问：支持哪些文件格式？\n答：支持TXT、DOCX和PDF格式的文件。\n\n特点：\n1. 保留原始格式\n2. 不进行向量化处理\n3. 包含完整元数据\n4. 支持批量处理\n",
+    "text_length": 149,
+    "line_count": 14,
+    "word_count": 14,
+    "character_count": 128
+  },
+  "classification": {
+    "category": "test",
+    "tags": [
+      "测试",
+      "示例"
+    ],
+    "language": "chinese",
+    "content_type": "general"
+  },
+  "processing_info": {
+    "processed_at": "2025-09-16T11:02:45.927531",
+    "processing_method": "direct_json_conversion",
+    "vectorization": false,
+    "chunking": false,
+    "original_format_preserved": true
+  },
+  "search_fields": {
+    "filename_keywords": [
+      "测试文档"
+    ],
+    "content_preview": "这是一个测试文档。\n    \n问：如何使用JSON知识库？\n答：直接上传文件，系统会自动转换为JSON格式，保留完整的原始信息。\n\n问：支持哪些文件格式？\n答：支持TXT、DOCX和PDF格式的文件。\n\n特点：\n1. 保留原始格式\n2. 不进行向量化处理\n3. 包含完整元数据\n4. 支持批量处理\n",
+    "first_lines": [
+      "这是一个测试文档。",
+      "    ",
+      "问：如何使用JSON知识库？",
+      "答：直接上传文件，系统会自动转换为JSON格式，保留完整的原始信息。",
+      ""
+    ]
+  }
+}

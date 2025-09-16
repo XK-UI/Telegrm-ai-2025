@@ -1,0 +1,18 @@
+{
+  "similarity_threshold": 0.15,
+  "search_weights": {
+    "vector": 0.7,
+    "keyword": 0.2,
+    "tfidf": 0.1,
+    "semantic": 0.0
+  },
+  "response_config": {
+    "max_context_length": 2000,
+    "temperature": 0.7,
+    "max_tokens": 500,
+    "enable_ai_enhancement": true,
+    "fallback_to_kb_only": true
+  },
+  "migrated_from": "system_config.yaml",
+  "migration_date": "2025-09-15T19:55:55.242789"
+}

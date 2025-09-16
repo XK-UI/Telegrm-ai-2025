@@ -55,3 +55,10 @@ wheels/
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Temporary and test files
+test_*.py
+test_*.json
+*_test_report_*.json
+script_backup/
+handover_test_report_*.json

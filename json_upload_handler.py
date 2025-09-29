@@ -19,6 +19,19 @@ from typing import Dict, List, Any
 # 导入JSON处理器
 from json_kb_processor import JSONKnowledgeBaseProcessor
 
+# 导入文件名处理工具
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'telegram_ai_support', 'src'))
+try:
+    from filename_utils import safe_filename, is_supported_file_type
+except ImportError:
+    # 如果导入失败，使用备用函数
+    def safe_filename(filename):
+        return secure_filename(filename) or 'unnamed_file'
+    def is_supported_file_type(filename):
+        import os
+        ext = os.path.splitext(filename)[1].lower()
+        return ext in ['.txt', '.docx', '.pdf', '.json', '.md']
+
 class JSONUploadHandler:
     """JSON格式文件上传处理器"""
     
@@ -101,8 +114,10 @@ class JSONUploadHandler:
             files = request.files.getlist('files')
             
             if not files or all(f.filename == '' for f in files):
-                flash('请选择至少一个文件', 'error')
-                return redirect(url_for('kb_management'))
+                return jsonify({
+                    'success': False,
+                    'message': '请选择至少一个文件'
+                }), 400
             
             # 获取分类和标签（如果有）
             category = request.form.get('category', 'general')
@@ -122,40 +137,47 @@ class JSONUploadHandler:
                     else:
                         failed_files.append(result)
             
-            # 显示结果反馈
+            # 记录日志
             if uploaded_files:
-                success_msg = f'成功处理 {len(uploaded_files)} 个文件为JSON格式: ' + \
-                            ', '.join([f['filename'] for f in uploaded_files])
-                flash(success_msg, 'success')
                 self.logger.info(f"成功上传 {len(uploaded_files)} 个文件")
             
             if failed_files:
-                error_msg = '以下文件处理失败: ' + \
-                          '; '.join([f"{f['filename']} ({f['error']})" for f in failed_files])
-                flash(error_msg, 'error')
                 self.logger.error(f"处理失败 {len(failed_files)} 个文件")
             
-            return redirect(url_for('kb_management'))
+            # 返回JSON响应
+            return jsonify({
+                'success': len(uploaded_files) > 0,
+                'message': f'成功处理 {len(uploaded_files)} 个文件' + (f'，失败 {len(failed_files)} 个文件' if failed_files else ''),
+                'successful_count': len(uploaded_files),
+                'failed_count': len(failed_files),
+                'uploaded_files': uploaded_files,
+                'failed_files': failed_files
+            })
             
         except Exception as e:
-            error_msg = f'上传过程中出现错误: {str(e)}'
-            flash(error_msg, 'error')
             self.logger.error(f"上传处理错误: {str(e)}", exc_info=True)
-            return redirect(url_for('kb_management'))
+            return jsonify({
+                'success': False,
+                'message': f'上传过程中出现错误: {str(e)}'
+            }), 500
     
     def process_single_file(self, file, category: str, tags: List[str]) -> Dict[str, Any]:
         """处理单个上传文件"""
         try:
-            filename = secure_filename(file.filename)
-            file_extension = os.path.splitext(filename)[1].lower()
+            original_filename = file.filename
             
-            # 验证文件类型
-            if file_extension not in ['.txt', '.docx', '.pdf']:
+            # 验证文件类型（使用原始文件名）
+            if not is_supported_file_type(original_filename):
                 return {
                     'success': False,
-                    'filename': filename,
-                    'error': '不支持的文件类型'
+                    'filename': original_filename,
+                    'error': '不支持的文件类型，仅支持 .txt, .docx, .pdf, .json, .md'
                 }
+            
+            # 处理文件名：保留扩展名，处理文件名部分
+            name_part, ext_part = os.path.splitext(original_filename)
+            safe_name_part = secure_filename(name_part) or 'unnamed_file'
+            filename = safe_name_part + ext_part
             
             # 生成临时文件路径
             temp_filename = f"{uuid.uuid4()}_{filename}"
@@ -370,11 +392,7 @@ def create_json_upload_app():
     
     @app.route('/')
     def index():
-        return '''
-        <h1>JSON知识库上传系统</h1>
-        <p><a href="/kb_management_json">JSON知识库管理</a></p>
-        <p><a href="/api/json_kb/list">API: 文件列表</a></p>
-        '''
+        return render_template('index.html')
     
     return app
 

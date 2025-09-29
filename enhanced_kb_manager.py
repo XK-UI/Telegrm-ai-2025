@@ -23,9 +23,9 @@ class EnhancedKnowledgeBaseManager:
         self.knowledge_base = self._load_all_knowledge_bases()
         print(f"构造函数完成，加载了 {len(self.knowledge_base)} 个文档")
         
-        # 配置参数
-        self.similarity_threshold = 0.3  # 知识库匹配阈值
-        self.handover_threshold = 0.2    # 人工转接阈值
+        # 配置参数 - 使用更低的阈值提高匹配率
+        self.similarity_threshold = 0.15  # 知识库匹配阈值（降低以提高匹配率）
+        self.handover_threshold = 0.1     # 人工转接阈值（降低以减少转人工）
         
     def _load_all_knowledge_bases(self) -> List[Dict]:
         """加载所有知识库文件"""
@@ -37,9 +37,17 @@ class EnhancedKnowledgeBaseManager:
             if Path(kb_dir).is_absolute():
                 kb_path = Path(kb_dir)
             else:
-                # 相对于项目根目录的路径
-                project_root = Path(__file__).parent.parent
-                kb_path = project_root / kb_dir
+                # 相对于当前工作目录或enhanced_kb_manager.py所在目录的路径
+                current_dir = Path.cwd()
+                kb_path_from_cwd = current_dir / kb_dir
+                
+                # 如果当前工作目录下存在，使用当前工作目录
+                if kb_path_from_cwd.exists():
+                    kb_path = kb_path_from_cwd
+                else:
+                    # 否则使用enhanced_kb_manager.py所在目录
+                    script_dir = Path(__file__).parent
+                    kb_path = script_dir / kb_dir
             
             print(f"检查知识库目录: {kb_path}")
             print(f"目录存在: {kb_path.exists()}")
@@ -76,17 +84,64 @@ class EnhancedKnowledgeBaseManager:
                             all_documents.append(doc)
                             documents_added += 1
                         elif 'content' in data:
-                            # 文件上传组件格式：单个文档
-                            print("处理文件上传组件格式")
-                            doc = {
-                                'id': data.get('id', str(json_file.name)),
-                                'title': data.get('title', ''),
-                                'content': data['content'],
-                                'source_file': str(json_file),
-                                'metadata': data.get('metadata', {})
-                            }
-                            all_documents.append(doc)
-                            documents_added += 1
+                            # 检查content是字符串还是字典
+                            if isinstance(data['content'], str):
+                                # 字符串格式的content，可能包含问答对
+                                content = data['content']
+                                if '问：' in content and '答：' in content:
+                                    # 解析问答对格式
+                                    print("处理问答对格式")
+                                    parts = content.split('问：')
+                                    for part in parts[1:]:  # 跳过第一个空部分
+                                        if '答：' in part:
+                                            q_and_a = part.split('答：', 1)
+                                            if len(q_and_a) == 2:
+                                                question = q_and_a[0].strip()
+                                                # 取到下一个问题前或内容结束
+                                                answer_part = q_and_a[1]
+                                                next_q_pos = answer_part.find('\n\n问：')
+                                                if next_q_pos != -1:
+                                                    answer = answer_part[:next_q_pos].strip()
+                                                else:
+                                                    answer = answer_part.strip()
+                                                
+                                                doc = {
+                                                    'id': f"{data.get('id', str(json_file.name))}_{len(all_documents)}",
+                                                    'title': f"{data.get('title', '知识库')}: {question}",
+                                                    'question': question,
+                                                    'content': answer,
+                                                    'source_file': str(json_file),
+                                                    'metadata': data.get('metadata', {}),
+                                                    'category': data.get('category', ''),
+                                                    'tags': data.get('tags', [])
+                                                }
+                                                all_documents.append(doc)
+                                                documents_added += 1
+                                else:
+                                    # 普通字符串content
+                                    print("处理普通字符串格式")
+                                    doc = {
+                                        'id': data.get('id', str(json_file.name)),
+                                        'title': data.get('title', ''),
+                                        'content': data['content'],
+                                        'source_file': str(json_file),
+                                        'metadata': data.get('metadata', {})
+                                    }
+                                    all_documents.append(doc)
+                                    documents_added += 1
+                            elif isinstance(data['content'], dict) and 'raw_text' in data['content']:
+                                # 字典格式的content，包含raw_text
+                                print("处理字典格式 (raw_text)")
+                                doc = {
+                                    'id': data.get('document_id', str(json_file.name)),
+                                    'title': data.get('metadata', {}).get('original_filename', '上传文档'),
+                                    'content': data['content']['raw_text'],
+                                    'source_file': str(json_file),
+                                    'metadata': data.get('metadata', {}),
+                                    'tags': data.get('classification', {}).get('tags', [])
+                                }
+                                all_documents.append(doc)
+                                documents_added += 1
                         elif 'entries' in data:
                             # 传统知识库格式
                             print(f"处理传统知识库格式，包含 {len(data['entries'])} 个条目")
@@ -290,28 +345,40 @@ class EnhancedKnowledgeBaseManager:
             return humanized_response, 'knowledge'
             
         elif status == 'low_confidence':
-            # 低置信度，建议转接人工
+            # 低置信度，提供部分信息并建议优化查询
             raw_answer = self.extract_answer_from_content(match_doc['content'], query) if match_doc else '暂无相关信息'
-            response = f"""我找到了一些可能相关的信息，但不太确定是否完全符合您的需求：
+            response = f"""我找到了一些可能相关的信息：
 
 {raw_answer}
 
-为了给您提供更准确的帮助，建议您联系我们的人工客服：
-📞 人工客服热线：400-XXX-XXXX
-💬 或回复"转人工"进入人工服务"""
-            return response, 'handover'
+💡 为了给您更精准的帮助，您可以：
+• 提供更多具体细节
+• 换个角度描述问题
+• 或输入 /human 获取专业客服支持
+
+我正在不断学习，感谢您的耐心！"""
+            return response, 'knowledge'
             
         else:
-            # 未找到匹配内容，转接人工
-            response = """很抱歉，我在知识库中没有找到与您问题直接相关的信息。
-            
-为了确保您得到最准确的帮助，我建议您联系我们的人工客服：
-📞 人工客服热线：400-XXX-XXXX
-💬 或回复"转人工"，我将立即为您转接
-⏰ 服务时间：周一至周日 9:00-21:00
+            # 未找到匹配内容，提供建议和引导
+            response = """我目前还没有找到与您问题完全匹配的信息。
 
-感谢您的理解！"""
+🤔 让我们换个思路试试：
+• 您可以尝试用更简单的词汇重新描述
+• 或者告诉我更多背景信息
+• 也可以分步骤提问，我来逐一解答
+
+如果问题比较复杂，输入 /human 我可以为您转接专业客服。
+
+我会努力学习，争取下次能更好地帮助您！"""
             return response, 'fallback'
+    
+    def reload_knowledge_base(self):
+        """重新加载知识库"""
+        print("正在重新加载知识库...")
+        self.knowledge_base = self._load_all_knowledge_bases()
+        print(f"知识库重新加载完成，共加载 {len(self.knowledge_base)} 个文档")
+        return len(self.knowledge_base)
     
     def get_statistics(self) -> Dict:
         """获取知识库统计信息"""

@@ -46,12 +46,14 @@ class JSONKnowledgeBaseProcessor:
         ext = ext.lower()
         
         try:
-            if ext == '.txt':
+            if ext in ['.txt', '.md']:
                 return self._parse_txt(file_path)
             elif ext == '.docx':
                 return self._parse_docx(file_path)
             elif ext == '.pdf':
                 return self._parse_pdf(file_path)
+            elif ext == '.json':
+                return self._parse_json(file_path)
             else:
                 raise ValueError(f"不支持的文件类型: {ext}")
         except Exception as e:
@@ -106,6 +108,26 @@ class JSONKnowledgeBaseProcessor:
                     full_text.append(f"[第{page_num}页]\n{text}")
         
         return '\n\n'.join(full_text)
+    
+    def _parse_json(self, file_path: str) -> str:
+        """解析JSON文件"""
+        encodings = ['utf-8', 'gbk', 'gb2312', 'utf-16']
+        
+        for encoding in encodings:
+            try:
+                with open(file_path, 'r', encoding=encoding) as f:
+                    json_data = json.load(f)
+                    # 将JSON数据转换为格式化的字符串
+                    return json.dumps(json_data, ensure_ascii=False, indent=2)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+        
+        # 如果JSON解析失败，尝试作为普通文本读取
+        try:
+            with open(file_path, 'r', encoding='utf-8', errors='replace') as f:
+                return f.read()
+        except Exception as e:
+            raise Exception(f"无法读取JSON文件: {str(e)}")
     
     def extract_metadata(self, file_path: str, original_filename: str) -> Dict[str, Any]:
         """提取文件元数据"""
@@ -306,17 +328,124 @@ class JSONKnowledgeBaseProcessor:
         return results
     
     def get_document_summary(self, json_document: Dict[str, Any]) -> Dict[str, Any]:
-        """获取文档摘要信息"""
+        """获取文档摘要信息，兼容新旧格式"""
+        # 兼容新旧格式的文档ID
+        doc_id = json_document.get('document_id') or json_document.get('id', 'unknown')
+        
+        # 兼容新旧格式的元数据
+        if 'metadata' in json_document:
+            # 新格式
+            metadata = json_document['metadata']
+            filename = metadata.get('original_filename', 'unknown')
+            file_size = metadata.get('file_size_readable', 'unknown')
+            upload_date = metadata.get('upload_date', 'unknown')
+        else:
+            # 旧格式
+            filename = json_document.get('filename', 'unknown')
+            file_size = 'unknown'
+            upload_date = json_document.get('created_at', 'unknown')
+        
+        # 兼容新旧格式的分类信息
+        if 'classification' in json_document:
+            # 新格式
+            classification = json_document['classification']
+            category = classification.get('category', 'unknown')
+            content_type = classification.get('content_type', 'unknown')
+            language = classification.get('language', 'unknown')
+        else:
+            # 旧格式
+            category = json_document.get('category', 'unknown')
+            content_type = 'document'
+            language = 'unknown'
+        
+        # 兼容新旧格式的内容信息
+        if 'content' in json_document and isinstance(json_document['content'], dict):
+            # 新格式
+            content = json_document['content']
+            text_length = content.get('text_length', 0)
+        else:
+            # 旧格式
+            content_text = json_document.get('content', '')
+            if isinstance(content_text, str):
+                text_length = len(content_text)
+            else:
+                text_length = 0
+        
         return {
-            "document_id": json_document['document_id'],
-            "filename": json_document['metadata']['original_filename'],
-            "file_size": json_document['metadata']['file_size_readable'],
-            "upload_date": json_document['metadata']['upload_date'],
-            "category": json_document['classification']['category'],
-            "content_type": json_document['classification']['content_type'],
-            "text_length": json_document['content']['text_length'],
-            "language": json_document['classification']['language']
+            "document_id": doc_id,
+            "filename": filename,
+            "file_size": file_size,
+            "upload_date": upload_date,
+            "category": category,
+            "content_type": content_type,
+            "text_length": text_length,
+            "language": language
         }
+    
+    def process_file(self, file_path: str, category: str = "general", tags: List[str] = None) -> Dict[str, Any]:
+        """处理文件的简化接口，兼容app.py的调用"""
+        original_filename = os.path.basename(file_path)
+        return self.process_uploaded_file(file_path, original_filename, category, tags)
+    
+    def get_documents_list(self) -> List[Dict[str, Any]]:
+        """获取所有文档列表"""
+        documents = []
+        
+        if not os.path.exists(self.output_dir):
+            return documents
+        
+        for json_file in os.listdir(self.output_dir):
+            if json_file.endswith('.json'):
+                file_path = os.path.join(self.output_dir, json_file)
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        doc = json.load(f)
+                    documents.append(self.get_document_summary(doc))
+                except Exception as e:
+                    print(f"读取文档 {json_file} 失败: {e}")
+        
+        return documents
+    
+    def get_document(self, document_id: str) -> Optional[Dict[str, Any]]:
+        """根据文档ID获取完整文档，兼容新旧格式"""
+        if not os.path.exists(self.output_dir):
+            return None
+        
+        for json_file in os.listdir(self.output_dir):
+            if json_file.endswith('.json'):
+                file_path = os.path.join(self.output_dir, json_file)
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        doc = json.load(f)
+                    # 兼容新旧格式的文档ID
+                    doc_id = doc.get('document_id') or doc.get('id')
+                    if doc_id == document_id:
+                        return doc
+                except Exception as e:
+                    print(f"读取文档 {json_file} 失败: {e}")
+        
+        return None
+    
+    def delete_document(self, document_id: str) -> bool:
+        """删除指定文档，兼容新旧格式"""
+        if not os.path.exists(self.output_dir):
+            return False
+        
+        for json_file in os.listdir(self.output_dir):
+            if json_file.endswith('.json'):
+                file_path = os.path.join(self.output_dir, json_file)
+                try:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        doc = json.load(f)
+                    # 兼容新旧格式的文档ID
+                    doc_id = doc.get('document_id') or doc.get('id')
+                    if doc_id == document_id:
+                        os.remove(file_path)
+                        return True
+                except Exception as e:
+                    print(f"处理文档 {json_file} 失败: {e}")
+        
+        return False
 
 
 def test_json_processor():

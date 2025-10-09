@@ -32,10 +32,13 @@ class ConversationContext:
     handover_timestamp: Optional[float] = None
     message_history: List[Dict] = None
     human_agent_id: Optional[str] = None
+    agent_dialog_history: List[Dict] = None
     
     def __post_init__(self):
         if self.message_history is None:
             self.message_history = []
+        if self.agent_dialog_history is None:
+            self.agent_dialog_history = []
         if self.last_activity == 0:
             self.last_activity = time.time()
 
@@ -110,6 +113,37 @@ class ConversationStateManager:
             if len(context.message_history) > 50:
                 context.message_history = context.message_history[-50:]
             self.save_states()
+            
+    def add_agent_dialog_message(self, chat_id: str, sender_type: str, content: str):
+        """添加人工客服对话消息
+        
+        Args:
+            chat_id: 对话ID
+            sender_type: 发送者类型，'user'或'agent'
+            content: 消息内容
+        """
+        if chat_id in self.conversations:
+            context = self.conversations[chat_id]
+            context.agent_dialog_history.append({
+                'timestamp': time.time(),
+                'sender_type': sender_type,
+                'content': content
+            })
+            context.last_activity = time.time()
+            self.save_states()
+            
+    def get_agent_dialog_history(self, chat_id: str) -> List[Dict]:
+        """获取人工客服对话历史
+        
+        Args:
+            chat_id: 对话ID
+            
+        Returns:
+            List[Dict]: 对话历史列表
+        """
+        if chat_id in self.conversations:
+            return self.conversations[chat_id].agent_dialog_history
+        return []
     
     def check_handover_request(self, message_text: str) -> bool:
         """检查是否为转人工请求"""
@@ -295,6 +329,23 @@ def test_conversation_manager():
     print(f"统计信息: {stats}")
     
     print("\n对话状态管理器测试完成！")
+
+# 全局实例
+_conversation_state_manager = None
+
+def get_conversation_state_manager(data_file: str = "conversation_states.json") -> ConversationStateManager:
+    """获取对话状态管理器实例
+    
+    Args:
+        data_file: 数据文件路径
+        
+    Returns:
+        ConversationStateManager: 对话状态管理器实例
+    """
+    global _conversation_state_manager
+    if _conversation_state_manager is None:
+        _conversation_state_manager = ConversationStateManager(data_file)
+    return _conversation_state_manager
 
 if __name__ == "__main__":
     test_conversation_manager()

@@ -330,12 +330,103 @@ class JSONUploadHandler:
                             deleted = True
                             self.logger.info(f"删除JSON文档: {document_id}")
                             break
-                    
+                        
                     except Exception:
                         continue
             
             if deleted:
                 return jsonify({'success': True, 'message': '文档已删除'})
+            else:
+                return jsonify({'success': False, 'error': '文档不存在'}), 404
+        
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 500
+            
+    def update_entry_review_status(self, document_id: str, entry_id: str, status: str) -> Dict[str, Any]:
+        """更新知识条目的审核状态"""
+        try:
+            # 获取完整文档
+            document = self.processor.get_document(document_id)
+            
+            if not document:
+                logging.warning(f"未找到文档: {document_id}")
+                return {
+                    "success": False,
+                    "error": "未找到指定文档"
+                }
+            
+            # 查找并更新指定条目
+            if "content" in document and "entries" in document["content"]:
+                entry_found = False
+                for entry in document["content"]["entries"]:
+                    if entry.get("entry_id") == entry_id:
+                        entry["review_status"] = status
+                        entry_found = True
+                        break
+                
+                if not entry_found:
+                    logging.warning(f"未找到条目: {entry_id} 在文档: {document_id}")
+                    return {
+                        "success": False,
+                        "error": "未找到指定条目"
+                    }
+                
+                # 保存更新后的文档
+                filename = f"{document_id}.json"
+                self.processor.save_json_document(document, filename)
+                
+                # 记录更新日志
+                logging.info(f"条目审核状态已更新: 文档ID={document_id}, 条目ID={entry_id}, 状态={status}")
+                return {
+                    "success": True,
+                    "message": "条目审核状态已成功更新"
+                }
+            else:
+                logging.warning(f"文档中没有条目: {document_id}")
+                return {
+                    "success": False,
+                    "error": "文档中没有可审核的条目"
+                }
+        except Exception as e:
+            # 记录异常日志
+            logging.error(f"更新条目审核状态时出错: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
+    def update_review_status(self, document_id: str, new_status: str):
+        """更新文档的审核状态"""
+        try:
+            # 查找并更新对应的JSON文件
+            updated = False
+            
+            for filename in os.listdir(self.json_output_folder):
+                if filename.endswith('.json'):
+                    file_path = os.path.join(self.json_output_folder, filename)
+                    
+                    try:
+                        with open(file_path, 'r', encoding='utf-8') as f:
+                            document = json.load(f)
+                        
+                        if document.get('document_id') == document_id:
+                            # 更新审核状态
+                            document['review_status'] = new_status
+                            
+                            # 写回文件
+                            with open(file_path, 'w', encoding='utf-8') as f:
+                                json.dump(document, f, ensure_ascii=False, indent=2)
+                            
+                            updated = True
+                            self.logger.info(f"更新文档审核状态: {document_id} -> {new_status}")
+                            break
+                        
+                    except Exception as e:
+                        self.logger.error(f"更新文档审核状态错误: {str(e)}")
+                        continue
+            
+            if updated:
+                return jsonify({'success': True, 'message': '审核状态已更新', 'review_status': new_status})
             else:
                 return jsonify({'success': False, 'error': '文档不存在'}), 404
         
@@ -393,6 +484,32 @@ def create_json_upload_app():
     @app.route('/')
     def index():
         return render_template('index.html')
+    
+    # 注册更新审核状态的API端点
+    @app.route('/api/json_kb/review/<document_id>', methods=['POST'])
+    def update_review(document_id):
+        try:
+            data = request.get_json()
+            new_status = data.get('review_status', '未审核')
+            return json_handler.update_review_status(document_id, new_status)
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+    
+    # 注册更新知识条目的审核状态API端点
+    @app.route('/api/json_kb/entry/review/<document_id>/<entry_id>', methods=['POST'])
+    def update_entry_review(document_id, entry_id):
+        try:
+            data = request.get_json()
+            new_status = data.get('status')
+            if not new_status:
+                return jsonify({'success': False, 'error': '缺少审核状态'}), 400
+            result = json_handler.update_entry_review_status(document_id, entry_id, new_status)
+            if result['success']:
+                return jsonify(result)
+            else:
+                return jsonify(result), 400
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 500
     
     return app
 

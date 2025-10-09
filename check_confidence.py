@@ -11,8 +11,9 @@ def check_confidence_values():
         
         print(f"知识库类型: {type(kb)}")
         
+        # 根据check_kb_content.py的输出，知识库是一个字典，键为'product_001', 'faq_001'等
         if isinstance(kb, dict):
-            entries = kb.get('knowledge_entries', [])
+            entries = list(kb.values())
         else:
             entries = kb
             

@@ -170,22 +170,63 @@ class JSONKnowledgeBaseProcessor:
         # 生成文档ID
         doc_id = self.generate_document_id(original_filename, content)
         
+        # 检测内容类型
+        content_type = self._detect_content_type(content)
+        
+        # 创建内容部分
+        content_section = {
+            "raw_text": content,
+            "text_length": len(content),
+            "line_count": len(content.split('\n')),
+            "word_count": len(content.split()),
+            "character_count": len(content.replace(' ', '').replace('\n', ''))
+        }
+        
+        # 提取FAQ条目（如果是FAQ类型）
+        entries = []
+        if content_type == "faq":
+            entries = self.extract_faq_entries(content)
+            content_section["entries"] = entries
+            content_section["entries_count"] = len(entries)
+        else:
+            # 对于非FAQ类型，我们可以尝试简单地按行或段落分割为条目
+            # 这里我们假设每行或每段是一个条目
+            raw_entries = []
+            current_paragraph = ""
+            
+            for line in content.split('\n'):
+                line = line.strip()
+                if line:
+                    current_paragraph += line + '\n'
+                elif current_paragraph:
+                    raw_entries.append(current_paragraph.strip())
+                    current_paragraph = ""
+            
+            # 保存最后一个段落
+            if current_paragraph:
+                raw_entries.append(current_paragraph.strip())
+            
+            # 将段落转换为条目
+            for idx, paragraph in enumerate(raw_entries[:50]):  # 限制最多50个条目
+                entries.append({
+                    'entry_id': str(uuid.uuid4())[:8],
+                    'content': paragraph,
+                    'review_status': '未审核'
+                })
+            
+            content_section["entries"] = entries
+            content_section["entries_count"] = len(entries)
+        
         # 创建JSON文档结构
         json_document = {
             "document_id": doc_id,
             "metadata": metadata,
-            "content": {
-                "raw_text": content,
-                "text_length": len(content),
-                "line_count": len(content.split('\n')),
-                "word_count": len(content.split()),
-                "character_count": len(content.replace(' ', '').replace('\n', ''))
-            },
+            "content": content_section,
             "classification": {
                 "category": category,
                 "tags": tags or [],
                 "language": self._detect_language(content),
-                "content_type": self._detect_content_type(content)
+                "content_type": content_type
             },
             "processing_info": {
                 "processed_at": datetime.now().isoformat(),
@@ -198,7 +239,8 @@ class JSONKnowledgeBaseProcessor:
                 "filename_keywords": self._extract_filename_keywords(original_filename),
                 "content_preview": content[:200] + "..." if len(content) > 200 else content,
                 "first_lines": content.split('\n')[:5] if content else []
-            }
+            },
+            "entries_count": len(entries)  # 在根级别也保存条目数
         }
         
         return json_document
@@ -229,6 +271,57 @@ class JSONKnowledgeBaseProcessor:
             return "product_info"
         else:
             return "general"
+    
+    def extract_faq_entries(self, content: str) -> List[Dict[str, Any]]:
+        """从FAQ类型文档中提取问答对条目"""
+        entries = []
+        lines = content.split('\n')
+        
+        current_question = ""
+        current_answer = ""
+        collecting_answer = False
+        
+        # 尝试识别问答对格式
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+                
+            # 检查是否是问题行
+            if line.startswith('问:') or line.startswith('Q:') or line.lower().startswith('q:'):
+                # 如果已经有收集的问答对，先保存
+                if current_question and current_answer:
+                    entries.append({
+                        'entry_id': str(uuid.uuid4())[:8],
+                        'question': current_question,
+                        'answer': current_answer.strip(),
+                        'review_status': '未审核'
+                    })
+                    current_answer = ""
+                
+                # 开始新的问答对
+                current_question = line[2:].strip()
+                collecting_answer = True
+            elif line.startswith('答:') or line.startswith('A:') or line.lower().startswith('a:'):
+                # 如果直接以答:开头，说明前面的问题可能没有正确识别
+                if not current_question:
+                    current_question = "未识别问题"
+                current_answer += line[2:].strip() + '\n'
+                collecting_answer = True
+            elif collecting_answer:
+                # 收集答案的后续行
+                current_answer += line + '\n'
+        
+        # 保存最后一个问答对
+        if current_question and current_answer:
+            entries.append({
+                'entry_id': str(uuid.uuid4())[:8],
+                'question': current_question,
+                'answer': current_answer.strip(),
+                'review_status': '未审核'
+            })
+        
+        return entries
     
     def _extract_filename_keywords(self, filename: str) -> List[str]:
         """从文件名提取关键词"""
@@ -371,15 +464,48 @@ class JSONKnowledgeBaseProcessor:
             else:
                 text_length = 0
         
+        # 获取条目的数量 - 尝试从不同的字段中获取
+        entries_count = 0
+        if 'entries_count' in json_document:
+            entries_count = json_document['entries_count']
+        elif 'content' in json_document and isinstance(json_document['content'], dict):
+            if 'entries_count' in json_document['content']:
+                entries_count = json_document['content']['entries_count']
+            # 如果没有明确的条目数，可以基于文本行数估算
+            elif 'line_count' in json_document['content']:
+                entries_count = max(1, json_document['content']['line_count'] // 10)  # 每10行估算为一个条目
+        
+        # 获取摘要内容
+        summary = ""
+        if 'content' in json_document and isinstance(json_document['content'], dict):
+            if 'content_preview' in json_document['content']:
+                summary = json_document['content']['content_preview']
+            elif 'raw_text' in json_document['content']:
+                summary = json_document['content']['raw_text'][:200] + "..." if len(json_document['content']['raw_text']) > 200 else json_document['content']['raw_text']
+        elif 'content' in json_document and isinstance(json_document['content'], str):
+            summary = json_document['content'][:200] + "..." if len(json_document['content']) > 200 else json_document['content']
+        
+        # 检查审核状态
+        review_status = "未审核"
+        if 'review_status' in json_document:
+            review_status = json_document['review_status']
+        elif 'content' in json_document and isinstance(json_document['content'], dict):
+            if 'review_status' in json_document['content']:
+                review_status = json_document['content']['review_status']
+        
         return {
             "document_id": doc_id,
             "filename": filename,
+            "original_filename": filename,  # 确保original_filename存在
             "file_size": file_size,
             "upload_date": upload_date,
             "category": category,
             "content_type": content_type,
             "text_length": text_length,
-            "language": language
+            "language": language,
+            "entries_count": entries_count,  # 添加entries_count属性
+            "summary": summary,  # 添加summary属性
+            "review_status": review_status  # 添加审核状态
         }
     
     def process_file(self, file_path: str, category: str = "general", tags: List[str] = None) -> Dict[str, Any]:
